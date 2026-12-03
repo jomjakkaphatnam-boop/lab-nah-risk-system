@@ -169,7 +169,15 @@
         const e = needAdmin(); if (e) return e;
         const list = demoDb.reports(), r = list.find(x => x.id === req.id), d = req.report || {};
         if (!r) return no('ไม่พบรายงานนี้');
-        Object.assign(r, d, { relatedProgram: (d.relatedProgram || []).join(', '), updatedAt: nowIso(), updatedBy: me.displayName });
+        const add = d.addImages || []; delete d.addImages;
+        const old = Array.isArray(r.images) ? r.images : [];
+        if (old.length + add.length > MAX_IMAGES) return no('แนบรูปได้ไม่เกิน ' + MAX_IMAGES + ' รูป');
+        const more = add.map((im, i) => {
+          const fid = 'img-' + r.id + '-' + (old.length + i + 1) + '-' + Date.now();
+          store.set('nah_demo_' + fid, 'data:' + im.mime + ';base64,' + im.data);
+          return { id: fid, name: r.id + '_' + (old.length + i + 1) + '.jpg' };
+        });
+        Object.assign(r, d, { relatedProgram: (d.relatedProgram || []).join(', '), images: old.concat(more), updatedAt: nowIso(), updatedBy: me.displayName });
         store.set('nah_demo_reports', list);
         return ok({ message: 'บันทึกการแก้ไขแล้ว', data: r });
       }
@@ -234,7 +242,7 @@
         dashMonth: '',
         triage: { id: '', data: { programs: [] }, error: '' },
         reporterAll: false,
-        edit: { open: false, data: { programs: [] }, error: '' },
+        edit: { open: false, data: { programs: [] }, newImages: [], error: '' },
         month: { ym: '', overwrite: false, result: null },
         reports: [], users: [],
         f: { q: '', status: '', program: '', sev: '', clinical: '', support: '' },
@@ -508,12 +516,15 @@
       /* ---- edit (admin) ---- */
       openEdit(r) {
         this.edit = {
-          open: true, error: '',
+          open: true, error: '', newImages: [],
           data: Object.assign({}, r, { hn: r.hn || '', programs: progList(r), fixStatus: r.fixStatus || FIX_STATUS[0], status: r.status || STATUS[0] })
         };
         this.detail = null;
       },
       closeEdit() { this.edit.open = false; },
+      onPickEdit(e) { const fs = Array.from(e.target.files || []); e.target.value = ''; this.addFiles(fs, this.edit.newImages); },
+      onDropEdit(e) { this.dragOver = false; this.addFiles(Array.from((e.dataTransfer && e.dataTransfer.files) || []), this.edit.newImages); },
+      removeEditImage(i) { this.edit.newImages.splice(i, 1); },
       toggleEditProgram(p) {
         const a = this.edit.data.programs, i = a.indexOf(p);
         if (i >= 0) a.splice(i, 1); else a.push(p);
@@ -530,7 +541,8 @@
           clinicalLevel: d.clinicalLevel || '', supportLevel: d.supportLevel || '', relatedProgram: d.programs.slice(),
           fixStatus: d.fixStatus, status: d.status, result: d.result || '',
           responsiblePerson: d.responsiblePerson || '', initialFix: d.initialFix || '',
-          fixPlan: d.fixPlan || '', reporterName: d.reporterName } });
+          fixPlan: d.fixPlan || '', reporterName: d.reporterName,
+          addImages: this.edit.newImages.map(im => ({ name: im.name, mime: 'image/jpeg', data: im.url.split(',')[1] })) } });
         this.busy.edit = false;
         if (!res.success) { if (res.code !== 'AUTH') this.edit.error = res.message; return; }
         this.edit.open = false;
@@ -555,16 +567,18 @@
 
       onPick(e) { const fs = Array.from(e.target.files || []); e.target.value = ''; this.addFiles(fs); },
       onDrop(e) { this.dragOver = false; this.addFiles(Array.from((e.dataTransfer && e.dataTransfer.files) || [])); },
-      async addFiles(files) {
+      async addFiles(files, target) {
         if (!files.length) return;
+        const list = target || this.form.images;
+        const base = target ? ((this.edit.data.images || []).length) : 0;
         this.busy.img = true;
         for (const f of files) {
-          if (this.form.images.length >= MAX_IMAGES) { this.toast('แนบรูปได้ไม่เกิน ' + MAX_IMAGES + ' รูป', 'err'); break; }
+          if (base + list.length >= MAX_IMAGES) { this.toast('แนบรูปได้ไม่เกิน ' + MAX_IMAGES + ' รูป', 'err'); break; }
           if (!/^image\//.test(f.type)) { this.toast('"' + f.name + '" ไม่ใช่ไฟล์รูปภาพ', 'err'); continue; }
           if (f.size > MAX_IMAGE_MB * 1048576) { this.toast('"' + f.name + '" ใหญ่เกิน ' + MAX_IMAGE_MB + ' MB', 'err'); continue; }
           try {
             const url = await compressImage(f);
-            this.form.images.push({ name: f.name, size: f.size, url });
+            list.push({ name: f.name, size: f.size, url });
           } catch (e) { this.toast('เปิดไฟล์ "' + f.name + '" ไม่ได้ (ไม่รองรับรูปแบบนี้)', 'err'); }
         }
         this.busy.img = false;

@@ -651,11 +651,32 @@
           <div class="field"><label for="e-rep">ผู้รายงาน <span class="req">*</span></label>
             <input id="e-rep" class="input" v-model.trim="edit.data.reporterName" maxlength="100"></div>
         </div>
+        <div class="field mt">
+          <span class="lbl">รูปภาพประกอบ <small>(มีอยู่ {{ (edit.data.images || []).length }} รูป · เพิ่มได้อีก {{ Math.max(MAX_IMAGES - (edit.data.images || []).length - edit.newImages.length, 0) }} รูป)</small></span>
+          <div v-if="(edit.data.images || []).length" class="hint">รูปเดิม: {{ edit.data.images.map(x => x.name).join(', ') }}</div>
+          <template v-if="(edit.data.images || []).length + edit.newImages.length < MAX_IMAGES">
+            <div class="drop" :class="{over: dragOver, busy: busy.img}" tabindex="0" role="button" aria-label="เพิ่มรูปภาพ"
+                 @click="$refs.fileEdit.click()" @keydown.enter.prevent="$refs.fileEdit.click()" @keydown.space.prevent="$refs.fileEdit.click()"
+                 @dragover.prevent="dragOver=true" @dragleave.prevent="dragOver=false" @drop.prevent="onDropEdit">
+              <i :class="busy.img ? 'fas fa-spinner spin' : 'fas fa-image'"></i>
+              <p>{{ busy.img ? 'กำลังเตรียมรูป...' : 'คลิกเพื่อเพิ่มรูป หรือลากไฟล์มาวางที่นี่ (ไม่เกิน ' + MAX_IMAGE_MB + ' MB)' }}</p>
+            </div>
+            <input ref="fileEdit" type="file" accept="image/*" multiple hidden @change="onPickEdit">
+          </template>
+          <div v-else class="hint">แนบรูปครบ {{ MAX_IMAGES }} รูปแล้ว</div>
+          <ul class="thumbs" v-if="edit.newImages.length">
+            <li v-for="(im, i) in edit.newImages" :key="i" class="thumb">
+              <img :src="im.url" :alt="im.name" @click="lightbox = im.url">
+              <span class="tn">{{ im.name }}<br><small>{{ fmtSize(im.size) }} · รูปใหม่</small></span>
+              <button type="button" class="x" @click="removeEditImage(i)" :aria-label="'เอารูป ' + im.name + ' ออก'"><i class="fas fa-xmark"></i></button>
+            </li>
+          </ul>
+        </div>
         <div v-if="edit.error" class="alert alert-err" role="alert"><i class="fas fa-circle-exclamation"></i><span>{{ edit.error }}</span></div>
       </div>
       <div class="modal-f">
         <button type="button" class="btn btn-ghost" @click="closeEdit">ยกเลิก</button>
-        <button type="submit" class="btn" :disabled="busy.edit"><i :class="busy.edit ? 'fas fa-spinner spin' : 'fas fa-floppy-disk'"></i> บันทึกการแก้ไข</button>
+        <button type="submit" class="btn" :disabled="busy.edit || busy.img"><i :class="busy.edit ? 'fas fa-spinner spin' : 'fas fa-floppy-disk'"></i> {{ busy.edit && edit.newImages.length ? 'กำลังอัปโหลดและบันทึก...' : 'บันทึกการแก้ไข' }}</button>
       </div>
     </form>
   </div>
