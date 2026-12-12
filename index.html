@@ -54,6 +54,9 @@
       .rp-av{display:none}
       .rp-bar{grid-column:2 / 4;grid-row:2}
     }
+    .btn-done{background:var(--olive-600,#5b7a34);color:#fff;border:0;white-space:nowrap}
+    .btn-done:hover:not(:disabled){background:var(--olive-800,#3b4d23)}
+    td.act{text-align:right;white-space:nowrap}
     /* คิวจัดหมวด */
     .tab-badge{background:var(--amber-500,#d99a1f);color:#2b1d00;border-radius:999px;padding:0 8px;font-size:12px;line-height:20px;min-width:20px;text-align:center}
     .tr-banner{display:flex;align-items:center;gap:12px;width:100%;margin-bottom:14px;padding:12px 16px;border:1px solid #f0d28a;border-radius:12px;background:#fdf1d3;color:#4a3300;font:inherit;text-align:left;cursor:pointer}
@@ -401,7 +404,7 @@
           </div>
           <div class="scroll-x">
             <table class="tbl" v-if="filtered.length">
-              <thead><tr><th>รหัส</th><th>วันที่เกิดเหตุ</th><th>เรื่อง</th><th>โปรแกรม</th><th>ระดับ</th><th>สถานะ</th><th>ผู้รายงาน</th></tr></thead>
+              <thead><tr><th>รหัส</th><th>วันที่เกิดเหตุ</th><th>เรื่อง</th><th>โปรแกรม</th><th>ระดับ</th><th>สถานะ</th><th>ผู้รายงาน</th><th v-if="isAdmin"></th></tr></thead>
               <tbody>
                 <tr v-for="r in filtered" :key="r.id" class="click" tabindex="0" @click="openDetail(r)" @keydown.enter="openDetail(r)">
                   <td class="id">{{ r.id }}</td>
@@ -419,6 +422,11 @@
                   </td>
                   <td><span class="badge" :class="'st-'+statusIdx(r.status)"><i :class="statusIcon(r.status)"></i>{{ r.status }}</span></td>
                   <td>{{ r.reporterName }}</td>
+                  <td v-if="isAdmin" class="act">
+                    <button v-if="r.status !== 'เสร็จสิ้น'" type="button" class="btn btn-sm btn-done" @click.stop="quickDone(r)" @keydown.enter.stop :disabled="busy.done === r.id" :aria-label="'ทำเครื่องหมายเสร็จสิ้น ' + r.id">
+                      <i :class="busy.done === r.id ? 'fas fa-spinner spin' : 'fas fa-check'"></i> เสร็จสิ้น
+                    </button>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -593,6 +601,7 @@
       </div>
       <div class="modal-f">
         <button v-if="isAdmin" class="btn btn-ghost" style="margin-right:auto;color:var(--red-600)" @click="removeReport(detail)"><i class="fas fa-trash"></i> ลบ</button>
+        <button v-if="isAdmin && detail.status !== 'เสร็จสิ้น'" class="btn btn-done" @click="quickDone(detail)" :disabled="busy.done === detail.id"><i class="fas fa-check"></i> เสร็จสิ้น</button>
         <button v-if="isAdmin" class="btn btn-amber" @click="openEdit(detail)"><i class="fas fa-pen"></i> แก้ไข</button>
         <button class="btn btn-ghost" @click="detail=null">ปิด</button>
         <button v-if="isAdmin" class="btn" @click="updateStatus" :disabled="busy.status || detailStatus===detail.status"><i :class="busy.status ? 'fas fa-spinner spin' : 'fas fa-check'"></i> บันทึกสถานะ</button>

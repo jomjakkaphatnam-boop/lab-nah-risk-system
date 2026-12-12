@@ -237,7 +237,7 @@
       return {
         demo: DEMO, user: null, token: '', tab: 'dashboard',
         login: { username: '', password: '', show: false, error: '' },
-        busy: { triage: false, img: false, login: false, save: false, load: false, user: false, reset: false, status: false, edit: false, month: false },
+        busy: { done: '', triage: false, img: false, login: false, save: false, load: false, user: false, reset: false, status: false, edit: false, month: false },
         now: Date.now(),
         dashMonth: '',
         triage: { id: '', data: { programs: [] }, error: '' },
@@ -630,6 +630,17 @@
         if (!res.success) { if (res.code !== 'AUTH') this.toast(res.message, 'err'); return; }
         Object.assign(d, res.data);
         this.toast('อัปเดตสถานะเป็น "' + d.status + '" แล้ว');
+      },
+      async quickDone(r) {
+        const yes = await this.ask({ title: 'ทำเครื่องหมายเสร็จสิ้น', message: 'เปลี่ยนสถานะรายงาน ' + r.id + ' เป็น "เสร็จสิ้น" ใช่หรือไม่?', okText: 'เสร็จสิ้น', danger: false });
+        if (!yes) return;
+        this.busy.done = r.id;
+        const res = await this.api('updateStatus', { id: r.id, status: 'เสร็จสิ้น' });
+        this.busy.done = '';
+        if (!res.success) { if (res.code !== 'AUTH') this.toast(res.message, 'err'); return; }
+        Object.assign(r, res.data);
+        if (this.detail && this.detail.id === r.id) this.detailStatus = r.status;
+        this.toast(r.id + ' เสร็จสิ้นแล้ว');
       },
       async removeReport(r) {
         const yes = await this.ask({ title: 'ลบรายงาน', message: 'ต้องการลบรายงาน ' + r.id + ' ใช่หรือไม่? การลบไม่สามารถย้อนกลับได้', okText: 'ลบรายงาน', danger: true });
