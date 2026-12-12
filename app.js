@@ -37,6 +37,24 @@
   const nowIso = () => { const d = new Date(); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
   const blankForm = name => ({ date: '', hn: '', detail: '', fixStatus: FIX_STATUS[0], result: '', initialFix: '', fixPlan: '', responsiblePerson: '', reporterName: name || '', images: [] });
   const progList = r => String(r.relatedProgram || '').split(',').map(x => x.trim()).filter(Boolean);
+  /* ชนิดความเสี่ยง ตรวจจากคำสำคัญในรายละเอียดรายงาน (รายงานเดียวอาจตรงหลายชนิด) */
+  const RISK_TYPES = [
+    { id: 'hemolysis', label: 'Hemolysis', re: /hemoly|เม็ดเลือดแดงแตก/i },
+    { id: 'clot', label: 'Clot', re: /clot|เป็นลิ่ม|ลิ่มเลือด/i },
+    { id: 'volume', label: 'ปริมาตรไม่เหมาะสม', re: /ปริมาตร|เลือดน้อย|เลือดไม่พอ|volume/i },
+    { id: 'tube', label: 'หลอดผิดชนิด', re: /หลอดผิด|ผิดหลอด|ชนิดหลอด|ใช้หลอด/ },
+    { id: 'label', label: 'ฉลาก/สติกเกอร์ผิด', re: /สติ(ก)?เกอร์|ฉลาก|ติดผิด|ผิดคน|สลับ/ },
+    { id: 'order', label: 'Order/ใบนัดไม่ตรง', re: /order|ออเดอร์|ใบนัด|ไม่ได้คีย์|ไม่มีการสั่ง/i },
+    { id: 'packing', label: 'บรรจุ/ปนเปื้อน', re: /ปิดฝา|ปนเปื้อน|เลอะ|กระสวย|biohazard|รั่ว/i },
+    { id: 'nospec', label: 'ไม่มีสิ่งส่งตรวจ', re: /ไม่มีสิ่งส่งตรวจ|ไม่พบสิ่งส่งตรวจ|ไม่ได้ส่งสิ่งส่งตรวจ/ },
+    { id: 'env', label: 'ไฟฟ้า/น้ำ/สิ่งแวดล้อม', re: /ไฟดับ|ไฟตก|ไฟกระพริบ|น้ำไม่|UPS|แอร์|อุณหภูมิ/i },
+    { id: 'equip', label: 'เครื่องมือ/ผลตรวจผิด', re: /เครื่อง.{0,12}(เสีย|ขัดข้อง|ใช้ไม่ได้)|ผลผิด|ผลตรวจผิด|calibrat/i }
+  ];
+  const typesOf = r => {
+    const t = String((r && r.detail) || '');
+    const ids = RISK_TYPES.filter(x => x.re.test(t)).map(x => x.id);
+    return ids.length ? ids : ['other'];
+  };
   const parseArr = v => { if (Array.isArray(v)) return v; try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   const norm = r => Object.assign({}, r, { images: parseArr(r.images) });
   const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
@@ -245,7 +263,8 @@
         edit: { open: false, data: { programs: [] }, newImages: [], error: '' },
         month: { ym: '', overwrite: false, result: null },
         reports: [], users: [],
-        f: { q: '', status: '', program: '', sev: '', clinical: '', support: '' },
+        f: { q: '', status: '', program: '', sev: '', clinical: '', support: '', kw: '', unit: '' },
+        kwMonth: '',
         form: blankForm(), errors: {},
         detail: null, detailStatus: '', detailImages: [], lightbox: '', dragOver: false,
         userModal: { open: false, isNew: true, data: {} }, userErr: '',
@@ -333,6 +352,28 @@
         const titles = CFG.SUBJECT_TITLES || {};
         return rules.filter(r => r[1].test(t)).slice(0, 3).map(r => ({ v: r[0], t: titles[r[0]] || '' }));
       },
+      riskTypeStats() {
+        const ym = this.kwMonth;
+        const list = this.reports.filter(r => !ym || String(r.date || '').slice(0, 7) === ym);
+        const uOf = r => String(r.responsiblePerson || '').trim() || '-';
+        const cnt = {};
+        list.forEach(r => { const u = uOf(r); cnt[u] = (cnt[u] || 0) + 1; });
+        const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 5);
+        const units = Object.keys(cnt).length > top.length ? top.concat(['อื่นๆ']) : top;
+        const rows = {};
+        RISK_TYPES.concat([{ id: 'other', label: 'อื่นๆ / ไม่ตรงคำสำคัญ' }]).forEach(t => { rows[t.id] = { id: t.id, label: t.label, count: 0, cells: units.map(() => 0) }; });
+        const unitTot = units.map(() => 0);
+        list.forEach(r => {
+          let ci = top.indexOf(uOf(r)); if (ci < 0) ci = units.length - 1;
+          unitTot[ci]++;
+          typesOf(r).forEach(id => { rows[id].count++; rows[id].cells[ci]++; });
+        });
+        const out = Object.keys(rows).map(k => rows[k]).filter(x => x.count > 0)
+          .sort((a, b) => (a.id === 'other') - (b.id === 'other') || b.count - a.count);
+        out.forEach(x => { x.pct = list.length ? (x.count * 100 / list.length).toFixed(0) : '0'; });
+        let max = 1; out.forEach(x => x.cells.forEach(n => { if (n > max) max = n; }));
+        return { total: list.length, units: units, rows: out, unitTot: unitTot, max: max };
+      },
       reporterShown() { const l = this.reporterStats.list; return this.reporterAll ? l : l.slice(0, 8); },
       reporterStats() {
         const ym = this.reporterMonth, map = {};
@@ -357,6 +398,8 @@
           (!f.sev || this.sevOf(r) === f.sev) &&
           (!f.clinical || r.clinicalLevel === f.clinical) &&
           (!f.support || r.supportLevel === f.support) &&
+          (!f.kw || typesOf(r).indexOf(f.kw) >= 0) &&
+          (!f.unit || (String(r.responsiblePerson || '').trim() || '-') === f.unit) &&
           (!q || [r.id, r.subject, r.hn, r.detail, r.reporterName, r.riskCode, r.responsiblePerson].join(' ').toLowerCase().indexOf(q) >= 0)
         );
       }
@@ -468,10 +511,11 @@
         window.scrollTo({ top: 0 });
       },
       goList(filters) {
-        this.f = Object.assign({ q: '', status: '', program: '', sev: '', clinical: '', support: '' }, filters);
+        this.f = Object.assign({ q: '', status: '', program: '', sev: '', clinical: '', support: '', kw: '', unit: '' }, filters);
         this.setTab('list');
       },
-      clearFilters() { this.f = { q: '', status: '', program: '', sev: '', clinical: '', support: '' }; },
+      clearFilters() { this.f = { q: '', status: '', program: '', sev: '', clinical: '', support: '', kw: '', unit: '' }; },
+      kwLabel(id) { const t = RISK_TYPES.find(x => x.id === id); return t ? t.label : 'อื่นๆ'; },
 
       /* ---- reports ---- */
       resetForm() { this.form = blankForm(this.user ? this.user.displayName : ''); this.errors = {}; },

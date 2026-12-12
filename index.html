@@ -57,6 +57,24 @@
     .btn-done{background:var(--olive-600,#5b7a34);color:#fff;border:0;white-space:nowrap}
     .btn-done:hover:not(:disabled){background:var(--olive-800,#3b4d23)}
     td.act{text-align:right;white-space:nowrap}
+    /* Risk Matrix 2 ตาราง */
+    .mx-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px;align-items:start}
+    .mx-grid>.card{margin:0}
+    .mx-grid .card-title{font-size:15px}
+    .mx-grid .matrix{font-size:12px;border-spacing:2px}
+    .mx-grid .matrix th,.mx-grid .matrix td{padding:1px 2px!important}
+    .mx-grid .mcell{height:22px!important;min-height:0!important;font-size:11.5px!important;border-radius:5px!important;padding:0!important;line-height:1!important}
+    .mx-grid .zones{font-size:12px;gap:4px 10px}
+    .kwt{width:100%;border-collapse:separate;border-spacing:2px;font-size:12px}
+    .kwt th{font-weight:600;color:#4c5541;padding:2px 3px;text-align:center}
+    .kwt th.rowh{text-align:left;white-space:nowrap;font-size:12.5px}
+    .kwt td{padding:0}
+    .kwt td.tot{text-align:center;font-weight:700;padding:0 4px;color:var(--olive-800,#3b4d23)}
+    .kwt tfoot td,.kwt tfoot th{border-top:1px solid #dfe4d2;font-weight:700}
+    .kc{display:block;width:100%;min-width:26px;height:22px;border:0;border-radius:5px;background:rgba(91,122,52,var(--a,.2));color:#1d2614;font:700 11.5px inherit;font-family:inherit;cursor:pointer;line-height:1}
+    .kc:disabled{background:#f0f2e6;cursor:default}
+    .kt{background:none;border:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-decoration:underline dotted}
+    @media (max-width:960px){.mx-grid{grid-template-columns:minmax(0,1fr)}}
     /* คิวจัดหมวด */
     .tab-badge{background:var(--amber-500,#d99a1f);color:#2b1d00;border-radius:999px;padding:0 8px;font-size:12px;line-height:20px;min-width:20px;text-align:center}
     .tr-banner{display:flex;align-items:center;gap:12px;width:100%;margin-bottom:14px;padding:12px 16px;border:1px solid #f0d28a;border-radius:12px;background:#fdf1d3;color:#4a3300;font:inherit;text-align:left;cursor:pointer}
@@ -189,7 +207,8 @@
           </div>
         </div>
 
-        <div class="card card-pad" style="margin-bottom:16px">
+        <div class="mx-grid">
+        <div class="card card-pad">
           <div class="card-title"><i class="fas fa-border-all"></i> Risk Matrix — โปรแกรม × ระดับความรุนแรงด้านคลินิก</div>
           <div class="scroll-x">
             <table class="matrix">
@@ -222,6 +241,38 @@
             <span style="--c:var(--zone-high)">E–I เกิดอันตราย</span>
             <span class="hint">คลิกช่องเพื่อดูรายการ · รายงานที่เลือกหลายโปรแกรมนับในทุกโปรแกรมที่เลือก · นับเฉพาะรายงานที่ Admin จัดระดับแล้ว</span>
           </div>
+        </div>
+
+        <div class="card card-pad">
+          <div class="rp-head">
+            <div class="card-title" style="margin:0"><i class="fas fa-magnifying-glass-chart"></i> ความถี่ × ชนิดความเสี่ยง</div>
+            <select class="select rp-sel" v-model="kwMonth" aria-label="เลือกเดือน">
+              <option value="">ทุกเดือน</option>
+              <option v-for="o in monthOptions" :key="o.v" :value="o.v">{{ o.t }}</option>
+            </select>
+          </div>
+          <p class="hint" style="margin:6px 0 8px">ตรวจจับจากคำสำคัญในรายละเอียดรายงาน · แถว = ชนิด, คอลัมน์ = หน่วยที่รับผิดชอบ</p>
+          <div v-if="riskTypeStats.total" class="scroll-x">
+            <table class="kwt">
+              <thead><tr><th class="rowh">ชนิด</th><th v-for="u in riskTypeStats.units" :key="u">{{ u }}</th><th>รวม</th><th>%</th></tr></thead>
+              <tbody>
+                <tr v-for="row in riskTypeStats.rows" :key="row.id">
+                  <th class="rowh">{{ row.label }}</th>
+                  <td v-for="(n, i) in row.cells" :key="i">
+                    <button type="button" class="kc" :disabled="!n" :style="{'--a': (0.18 + 0.52 * n / riskTypeStats.max).toFixed(2)}"
+                            @click="goList({kw: row.id, unit: riskTypeStats.units[i] === 'อื่นๆ' ? '' : riskTypeStats.units[i]})"
+                            :aria-label="row.label + ' หน่วย ' + riskTypeStats.units[i] + ' จำนวน ' + n">{{ n || '' }}</button>
+                  </td>
+                  <td class="tot"><button type="button" class="kt" @click="goList({kw: row.id})">{{ row.count }}</button></td>
+                  <td class="tot">{{ row.pct }}%</td>
+                </tr>
+              </tbody>
+              <tfoot><tr><th class="rowh">รายงาน</th><td v-for="(n, i) in riskTypeStats.unitTot" :key="i" class="tot">{{ n }}</td><td class="tot">{{ riskTypeStats.total }}</td><td></td></tr></tfoot>
+            </table>
+          </div>
+          <div v-else class="empty"><i class="fas fa-inbox"></i>ไม่มีรายงานในช่วงนี้</div>
+          <p class="hint" style="margin-top:8px">รายงานหนึ่งรายการอาจตรงหลายชนิด จึงรวมเกินจำนวนรายงานได้ · คลิกตัวเลขเพื่อดูรายการ</p>
+        </div>
         </div>
 
         <div class="card card-pad rp-card" style="margin-bottom:16px">
@@ -399,7 +450,7 @@
             </select>
           </div>
           <div class="list-meta">
-            <span>แสดง {{ filtered.length }} จาก {{ reports.length }} รายการ</span>
+            <span>แสดง {{ filtered.length }} จาก {{ reports.length }} รายการ<span v-if="f.kw" class="badge st-1" style="margin-left:8px">ชนิด: {{ kwLabel(f.kw) }}</span><span v-if="f.unit" class="badge st-1" style="margin-left:6px">หน่วย: {{ f.unit }}</span></span>
             <button class="btn btn-ghost btn-sm" v-if="hasFilter" @click="clearFilters"><i class="fas fa-xmark"></i> ล้างตัวกรอง</button>
           </div>
           <div class="scroll-x">
