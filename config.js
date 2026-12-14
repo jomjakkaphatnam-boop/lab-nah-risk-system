@@ -9,7 +9,7 @@
 window.NAH_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbzTFu75Hl6EptXJqbiytBPSsLpoJ3EuY_cHouNVu8RTa2-FhJ_Oy1jaLp5M8ho_wE3pMA/exec',
   SESSION_HOURS: 6,
-  UNITS: ['3A', '3B', 'ER', 'ICU', 'พิเศษ 5', 'พยาธิ', 'สาธารณูปโภค', 'OPD', 'ไตเทียม', 'MRI', 'ห้องเจาะเลือด'],
+  UNITS: ['3A', '3B', 'ER', 'ICU', 'พิเศษ 5', 'พยาธิ', 'สาธารณูปโภค', 'OPD', 'ไตเทียม', 'MRI', 'ห้องเจาะเลือด', 'จุดคัดกรอง'],
   // รหัสเรื่องที่ขึ้นเป็นตัวเลือกในช่อง "รหัส : เรื่อง" (เรียงตามความถี่ปีงบ 2569)
   SUBJECT_SUGGESTIONS: [
     'CPL202', 'CPP203', 'CPP101', 'CPI204', 'GPE206', 'GOI106', 'CPP204', 'CPL203', 'GPE203',
